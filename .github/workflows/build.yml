@@ -21,14 +21,23 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Find Gradle project
+        id: gradle
+        run: |
+          FILE=$(find . -name build.gradle -not -path "*/.gradle/*" | head -n 1)
+          if [ -z "$FILE" ]; then
+            echo "ERROR: build.gradle не найден!"
+            exit 1
+          fi
+          DIR=$(dirname "$FILE")
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+          echo "Found project: $DIR"
 
       - name: Build plugin
-        run: gradle build
+        run: gradle -p "${{ steps.gradle.outputs.dir }}" build
 
-      - name: Upload plugin JAR
+      - name: Upload plugin
         uses: actions/upload-artifact@v4
         with:
           name: ChaosApocalypse
-          path: build/libs/*.jar
+          path: ${{ steps.gradle.outputs.dir }}/build/libs/*.jar
