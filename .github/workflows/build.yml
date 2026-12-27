@@ -2,7 +2,7 @@ name: Build ChaosApocalypse
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -10,28 +10,25 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Java 21
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: '21'
 
-      - name: Install unzip
-        run: sudo apt-get install -y unzip
-
-      - name: Extract ZIP
+      - name: Extract source ZIP
         run: |
-          ZIP=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+          mkdir extracted
+          ZIP=$(find . -maxdepth 1 -type f -name "*.zip" | head -n 1)
 
           if [ -z "$ZIP" ]; then
-            echo "ZIP archive not found!"
+            echo "ZIP не найден!"
             exit 1
           fi
 
-          mkdir extracted
           unzip -q "$ZIP" -d extracted
 
       - name: Find Gradle project
@@ -40,19 +37,30 @@ jobs:
           FILE=$(find extracted -name build.gradle | head -n 1)
 
           if [ -z "$FILE" ]; then
-            echo "build.gradle not found inside ZIP!"
+            echo "build.gradle не найден!"
             exit 1
           fi
 
-          DIR=$(dirname "$FILE")
-          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+          echo "dir=$(dirname "$FILE")" >> "$GITHUB_OUTPUT"
 
       - name: Build plugin
         run: gradle --no-daemon -p "${{ steps.project.outputs.dir }}" clean build
 
-      - name: Upload JAR
+      - name: Verify JAR
+        run: |
+          JAR=$(find "${{ steps.project.outputs.dir }}/build/libs" -name "*.jar" | head -n 1)
+
+          if [ -z "$JAR" ]; then
+            echo "JAR не создан!"
+            exit 1
+          fi
+
+          jar tf "$JAR" | grep -q "plugin.yml"
+          echo "Плагин успешно собран: $JAR"
+
+      - name: Upload ONLY JAR
         uses: actions/upload-artifact@v4
         with:
-          name: ChaosApocalypse
-          path: extracted/**/build/libs/*.jar
+          name: ChaosApocalypse-JAR
+          path: ${{ steps.project.outputs.dir }}/build/libs/*.jar
           if-no-files-found: error
