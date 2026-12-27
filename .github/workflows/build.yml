@@ -3,8 +3,6 @@ name: Build ChaosApocalypse
 on:
   push:
     branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
   workflow_dispatch:
 
 jobs:
@@ -21,23 +19,40 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Find Gradle project
-        id: gradle
+      - name: Install unzip
+        run: sudo apt-get install -y unzip
+
+      - name: Extract ZIP
         run: |
-          FILE=$(find . -name build.gradle -not -path "*/.gradle/*" | head -n 1)
-          if [ -z "$FILE" ]; then
-            echo "ERROR: build.gradle не найден!"
+          ZIP=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+
+          if [ -z "$ZIP" ]; then
+            echo "ZIP archive not found!"
             exit 1
           fi
+
+          mkdir extracted
+          unzip -q "$ZIP" -d extracted
+
+      - name: Find Gradle project
+        id: project
+        run: |
+          FILE=$(find extracted -name build.gradle | head -n 1)
+
+          if [ -z "$FILE" ]; then
+            echo "build.gradle not found inside ZIP!"
+            exit 1
+          fi
+
           DIR=$(dirname "$FILE")
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
-          echo "Found project: $DIR"
 
       - name: Build plugin
-        run: gradle -p "${{ steps.gradle.outputs.dir }}" build
+        run: gradle --no-daemon -p "${{ steps.project.outputs.dir }}" clean build
 
-      - name: Upload plugin
+      - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
           name: ChaosApocalypse
-          path: ${{ steps.gradle.outputs.dir }}/build/libs/*.jar
+          path: extracted/**/build/libs/*.jar
+          if-no-files-found: error
